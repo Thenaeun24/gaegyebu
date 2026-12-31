@@ -538,6 +538,8 @@ var CUR_MONTH=getCurMonth();
 var LEGACY_YEAR=2026;   // 연도 표시 없이 저장된 예전 예산/자산은 모두 2026년 것
 var curYr=CUR_YEAR;     // 지금 보고 있는 연도
 function p2(n){return String(n).padStart(2,'0');}
+/* toISOString 은 영국 시간 기준이라 오전 9시 전에는 어제가 나옴 → 기기 시간으로 계산 */
+function todayStr(){var n=new Date();return n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate());}
 /* 내역이 속한 연도. 12월분(12/20~1/19)은 1월 날짜여도 전년도 */
 function yearOf(r){
   var m=/^(\d{4})\D(\d{1,2})/.exec(r.date||'');
@@ -571,6 +573,19 @@ function setYr(y){
   buildYears();buildMtabs();buildNav();render();renderBudget();renderAsset();
   if($('pg-dash').classList.contains('show'))renderDash();
 }
+
+/* 화면을 며칠 켜둬도 20일이 되면 새 달(1/20이면 새 연도)로 넘어가게 */
+function checkToday(){
+  var y=getYear(),m=getCurMonth();
+  if(y===CUR_YEAR&&m===CUR_MONTH)return;
+  var move=y!==CUR_YEAR||(curYr===CUR_YEAR&&curMo===CUR_MONTH);
+  CUR_YEAR=y;CUR_MONTH=m;
+  $('rpMo').value=m;$('astMo').value=m;
+  if(!dataLoaded){curYr=y;return;}
+  if(move)setYr(y);else{buildYears();renderAsset();}
+}
+setInterval(checkToday,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)checkToday();});
 
 /* ═══ 예전 '12월 일괄 추가' 오류 바로잡기 ═══
    예전 코드는 12월분을 1년 뒤 날짜(예: 2026년에 추가 → 2027-12-20)로 저장했음.
@@ -631,10 +646,11 @@ refData.on('value',function(snapshot){
   if(!dataLoaded){
     dataLoaded=true;
     curMo=CUR_MONTH;
-    $('astMo').value=CUR_MONTH;
+    $('astMo').value=CUR_MONTH;$('rpMo').value=CUR_MONTH;
     buildSelects();renderSettings();
   }
   buildYears();renderFixBar();buildMtabs();buildNav();render();renderBudget();
+  if($('pg-dash').classList.contains('show'))renderDash();
 });
 
 refBudget.on('value',function(snapshot){
@@ -784,7 +800,7 @@ function fc(el,cat){
 function render(){
   var d=gm();if(curCat!=='all')d=d.filter(function(r){return r.cat===curCat;});
   updOpts(d);$('pt').textContent=curCat==='all'?'전체 내역':curCat;
-  renderTbl(d);updCards();
+  renderTbl(gv());updCards();
 }
 function updOpts(d){
   function fill(id,key,label){var sel=$(id),cur=sel.value;var vs=[];var seen={};
@@ -845,10 +861,16 @@ function buildSelects(){
 function updSub(){var cat=$('mCat').value;$('mSub').innerHTML=(CATS[cat]||[]).map(function(s){return'<option>'+s+'</option>';}).join('');}
 function updRpSub(){var cat=$('rpCat').value;$('rpSub').innerHTML=(CATS[cat]||[]).map(function(s){return'<option>'+s+'</option>';}).join('');}
 
+/* 카테고리 설정은 기기마다 따로라, 이 기기에 없는 값이면 선택지를 임시로 넣어서 수정할 때 안 지워지게 함 */
+function setSel(id,v){
+  var s=$(id);v=v||'';s.value=v;
+  if(v&&s.value!==v){s.add(new Option(v,v));s.value=v;}
+}
+
 /* ═══ 내역 추가/수정 모달 ═══ */
 function openAdd(){
   editRow=null;$('moTitle').textContent='새 내역 추가';
-  $('mDt').value=new Date().toISOString().slice(0,10);
+  $('mDt').value=todayStr();
   $('mDs').value='';$('mAm').value='';
   $('mCat').value=Object.keys(CATS)[0];updSub();$('mTg').value='';
   $('moBg').classList.add('show');
@@ -856,8 +878,8 @@ function openAdd(){
 function openEdit(key,date,desc,amount,cat,sub,method,tag,month){
   editRow=key;editOrig={date:date,month:month};$('moTitle').textContent='내역 수정';
   $('mDt').value=date;$('mDs').value=desc;$('mAm').value=amount;
-  $('mCat').value=cat;updSub();$('mSub').value=sub;
-  $('mMet').value=method;$('mTg').value=tag;
+  setSel('mCat',cat);updSub();setSel('mSub',sub);
+  setSel('mMet',method);setSel('mTg',tag);
   $('moBg').classList.add('show');
 }
 function closeMo(){$('moBg').classList.remove('show');}
@@ -871,6 +893,7 @@ function calcMonth(dateStr){
 async function saveMo(){
   var d={date:$('mDt').value,desc:$('mDs').value,amount:Number($('mAm').value),cat:$('mCat').value,sub:$('mSub').value,method:$('mMet').value,tag:$('mTg').value,month:calcMonth($('mDt').value)};
   if(!d.date||!d.desc||$('mAm').value===''||!d.cat||!d.sub){status('필수 항목을 모두 입력해!',1);return;}
+  if(!/^20[2-9]\d-/.test(d.date)){status('날짜의 연도를 확인해줘! ('+d.date+')',1);return;}
   // 날짜를 안 바꿨으면 원래 있던 달 유지 (예전 일괄 추가 항목은 3월분이 3/5로 저장돼 있어 다시 계산하면 2월로 옮겨짐)
   if(editRow&&editOrig.month&&editOrig.date===d.date)d.month=editOrig.month;
   closeMo();
@@ -899,8 +922,8 @@ function openRepeatAdd(){
 function openRepeatEdit(key,desc,amount,cat,sub,method,tag,day){
   rpEditRow=key;$('rpMoTitle').textContent='반복 항목 수정';
   $('rpDs').value=desc;$('rpAm').value=amount;$('rpDay').value=day;
-  $('rpCat').value=cat;updRpSub();$('rpSub').value=sub;
-  $('rpMet').value=method||'';$('rpTg').value=tag||'';
+  setSel('rpCat',cat);updRpSub();setSel('rpSub',sub);
+  setSel('rpMet',method);setSel('rpTg',tag);
   $('rpMoBg').classList.add('show');
 }
 function closeRpMo(){$('rpMoBg').classList.remove('show');}
@@ -909,6 +932,7 @@ async function saveRepeat(){
   var amVal=$('rpAm').value;
   var item={desc:$('rpDs').value.trim(),amount:Number(amVal),cat:$('rpCat').value,sub:$('rpSub').value,method:$('rpMet').value,tag:$('rpTg').value,day:Number($('rpDay').value)||20};
   if(!item.desc||amVal===''||!item.cat||!item.sub){status('필수 항목을 모두 입력해!',1);return;}
+  if(item.day<1||item.day>31||item.day%1){status('매달 날짜는 1~31로 입력해줘!',1);return;}
   closeRpMo();
   try{
     if(rpEditRow){await refRepeats.child(rpEditRow).update(item);}
@@ -945,7 +969,11 @@ async function bulkAddRepeat(){
   if(!REPEATS.length){status('등록된 반복 항목이 없어!',1);return;}
   var mo=Number($('rpMo').value);
   var year=curYr;
-  if(!confirm(year+'년 '+mo+'월에 '+REPEATS.length+'개 항목을 일괄 추가할까?'))return;
+  var msg=year+'년 '+mo+'월분('+mo+'/20~'+(mo%12+1)+'/19)에 '+REPEATS.length+'개 항목을 일괄 추가할까?';
+  if(year!==CUR_YEAR||mo!==CUR_MONTH)msg+='\n\n※ 지금은 '+CUR_YEAR+'년 '+CUR_MONTH+'월분 기간이에요. 연도와 월이 맞는지 확인해줘!';
+  var dup=REPEATS.filter(function(r){return DATA.some(function(d){return d._yr===year&&d.month===mo&&d.desc===r.desc&&d.amount===r.amount;});}).length;
+  if(dup)msg+='\n\n⚠️ 이 달에 똑같은 항목이 이미 '+dup+'개 있어요. 또 넣으면 중복돼요!';
+  if(!confirm(msg))return;
   var updates={};
   REPEATS.forEach(function(r){
     var newKey=refData.push().key;
@@ -1054,7 +1082,8 @@ function parseImpFile(input){
   reader.onload=function(e){
     try{
       var data=new Uint8Array(e.target.result);
-      var wb=XLSX.read(data,{type:'array',cellDates:true});
+      var wb=XLSX.read(data,{type:'array'});
+      IMP_XLSX=data[0]===0x50&&data[1]===0x4B;
       var ws=wb.Sheets[wb.SheetNames[0]];
       var json=XLSX.utils.sheet_to_json(ws,{defval:''});
       processImpData(json);
@@ -1063,13 +1092,20 @@ function parseImpFile(input){
   reader.readAsArrayBuffer(file);
 }
 
+/* 엑셀 날짜는 숫자(일련번호)로 읽어서 직접 변환. (cellDates 는 한국 시간에서 52초 어긋나 자정 내역이 전날로 바뀜) */
+var IMP_XLSX=false;
 function parseImpDate(raw){
-  if(raw instanceof Date){
-    var yy=raw.getFullYear();var mm=String(raw.getMonth()+1).padStart(2,'0');var dd=String(raw.getDate()).padStart(2,'0');
-    return yy+'-'+mm+'-'+dd;
+  if(typeof raw==='number'){
+    var c=XLSX.SSF.parse_date_code(raw);
+    return c?c.y+'-'+p2(c.m)+'-'+p2(c.d):'';
   }
-  if(typeof raw==='string')return raw.slice(0,10);
-  return '';
+  var m=/^\s*(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(raw);
+  return m?m[1]+'-'+p2(m[2])+'-'+p2(m[3]):'';
+}
+/* 예전 코드가 하루 앞 날짜로 저장했을 내역이면 그 (잘못된) 날짜 */
+function oldImpDate(raw){
+  if(!IMP_XLSX||typeof raw!=='number'||Math.round((raw%1)*86400)>=52)return '';
+  return parseImpDate(Math.floor(raw)-1);
 }
 
 function processImpData(json){
@@ -1082,19 +1118,25 @@ function processImpData(json){
     var type=(row['수입/지출']||'').toString().trim();
     var dateStr=parseImpDate(row['기간']||'');
     if(!desc||!dateStr)return;
-    allParsed.push({date:dateStr,desc:desc,amount:amount,type:type,asset:asset});
+    allParsed.push({old:oldImpDate(row['기간']),date:dateStr,desc:desc,amount:amount,type:type,asset:asset});
     var skip=false;
     if(type==='수입')skip=true;
     IMP_EXCLUDE.forEach(function(ex){if(desc.indexOf(ex)>=0)skip=true;});
     if(!skip)excelSet[dateStr+'|'+amount+'|'+desc]=true;
   });
+  // 예전에 하루 앞 날짜로 저장된 내역 찾기 (늦은 날짜부터 짝을 맞춤)
+  var shifted={},shiftRows=[];
+  function findData(p,date){return DATA.find(function(d){return !shifted[d._key]&&d.date===date&&d.amount===p.amount&&(d.desc||'')===p.desc;});}
+  allParsed.slice().sort(function(a,b){return b.date.localeCompare(a.date);}).forEach(function(p){
+    p.dup=!!findData(p,p.date);
+    var o=!p.dup&&p.old&&findData(p,p.old);
+    if(o){p.dup=true;shifted[o._key]=1;shiftRows.push({_key:o._key,desc:p.desc,from:p.old,to:p.date});}
+  });
   allParsed.forEach(function(p){
     var excluded=false;
     IMP_EXCLUDE.forEach(function(ex){if(p.desc.indexOf(ex)>=0)excluded=true;});
     if(excluded)return;
-    var isDup=false;
-    DATA.forEach(function(d){if(d.date===p.date&&d.amount===p.amount&&(d.desc||'')===p.desc)isDup=true;});
-    if(isDup)return;
+    if(p.dup)return;
     var method='';
     var assetKeys=Object.keys(IMP_ASSET_MAP);
     for(var k=0;k<assetKeys.length;k++){
@@ -1111,7 +1153,7 @@ function processImpData(json){
     DATA.forEach(function(d){
       if(!d.date||d.date<minDate||d.date>maxDate)return;
       if(calcMonth(d.date)!==excelMo)return;
-      if(DEL_SKIP_CATS[d.cat])return;
+      if(DEL_SKIP_CATS[d.cat]||shifted[d._key])return;
       var excl=false;IMP_EXCLUDE.forEach(function(ex){if((d.desc||'').indexOf(ex)>=0)excl=true;});
       if(excl)return;
       var key=d.date+'|'+d.amount+'|'+(d.desc||'');
@@ -1127,6 +1169,16 @@ function processImpData(json){
   switchImpTab('add');
   renderImpPreview();
   renderDelPreview();
+  if(shiftRows.length)fixShifted(shiftRows);
+}
+async function fixShifted(rows){
+  var list=rows.slice(0,15).map(function(r){return'· '+r.desc+': '+r.from+' → '+r.to;}).join('\n');
+  if(rows.length>15)list+='\n… 외 '+(rows.length-15)+'건';
+  if(!confirm('예전에 불러온 내역 '+rows.length+'건이 엑셀보다 하루 앞 날짜로 저장돼 있어요. 엑셀 날짜로 고칠까요?\n\n'+list))return;
+  var updates={};
+  rows.forEach(function(r){updates[r._key+'/date']=r.to;updates[r._key+'/month']=calcMonth(r.to);});
+  try{await refData.update(updates);status('날짜 '+rows.length+'건 바로잡기 완료!');}
+  catch(e){status('바로잡기 실패: '+e.message,1);}
 }
 
 function renderImpPreview(){
@@ -1147,7 +1199,7 @@ function renderImpPreview(){
         '<option value="">선택</option>'+catOpts+'</select></td>'+
       '<td style="padding:4px"><select id="impSub'+i+'" style="width:70px;font-size:10px;padding:2px" onchange="IMP_ROWS['+i+'].sub=this.value">'+subOpts+'</select></td>'+
       '<td style="padding:4px"><select style="width:75px;font-size:10px;padding:2px" onchange="IMP_ROWS['+i+'].method=this.value">'+
-        metOpts.replace('value="'+r.method+'"','value="'+r.method+'" selected')+'</select></td>'+
+        ('<option value="">선택</option>'+metOpts).replace('value="'+r.method+'"','value="'+r.method+'" selected')+'</select></td>'+
       '<td style="padding:4px"><select style="width:55px;font-size:10px;padding:2px" onchange="IMP_ROWS['+i+'].tag=this.value">'+tagOpts+'</select></td>'+
     '</tr>';
   });
@@ -1296,6 +1348,7 @@ function closeAstMo(){$('astMoBg').classList.remove('show');}
 async function saveAst(){
   var d={year:curYr,group:$('astGroup').value,type:$('astType').value.trim(),name:$('astName').value.trim(),month:Number($('astMonth').value),amount:Number($('astAmount').value)||0,auto:Number($('astAuto').value)||0};
   if(!d.type||!d.name||!d.month){status('필수 항목을 입력해!',1);return;}
+  if(d.month<1||d.month>12||d.month%1){status('월은 1~12로 입력해줘!',1);return;}
   closeAstMo();
   try{
     if(astEditRow){await refAssets.child(astEditRow).update(d);}
@@ -1319,11 +1372,9 @@ async function autoFillAssets(){
   if(!prevData.length){status(prevYr+'년 '+prevMo+'월 데이터가 없어!',1);return;}
   if(curData.length){
     if(!confirm(yr+'년 '+mo+'월에 이미 데이터가 있어. 덮어쓸까?'))return;
-    var delUpdates={};
-    curData.forEach(function(a){delUpdates[a._key]=null;});
-    await refAssets.update(delUpdates);
   }
-  var updates={};
+  var updates={};  // 지우기와 넣기를 한 번에 저장 (중간에 끊겨도 자료가 사라지지 않게)
+  curData.forEach(function(a){updates[a._key]=null;});
   prevData.forEach(function(a){
     var amt=a.amount+(a.auto||0);
     var newKey=refAssets.push().key;
