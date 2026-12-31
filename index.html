@@ -192,6 +192,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
         <span class="bdg" id="cnt">0건</span>
       </div>
     </div>
+    <div id="fixBar" style="display:none;background:#fff4e5;border:1px solid #f39c12;border-radius:9px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;justify-content:space-between;align-items:center;gap:10px"></div>
     <div id="budgetBar" style="background:linear-gradient(135deg,#2c3e50,#34495e);color:#fff;border-radius:9px;padding:14px 18px;margin-bottom:14px;display:none">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <span style="font-size:13px;font-weight:700" id="budgetTitle">이번 달 사용 가능 금액</span>
@@ -209,6 +210,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
         <span style="font-size:10px;opacity:.7" id="budgetPct">0% 사용</span>
       </div>
     </div>
+    <div style="margin-bottom:8px"><select class="yrsel" onchange="setYr(Number(this.value))" title="연도 선택" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px"></select></div>
     <div class="mtabs" id="mtabs"></div>
     <div class="cds">
       <div class="cd inc"><div class="lb">수입</div><div class="vl" id="ci">-</div></div>
@@ -245,6 +247,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
     <div class="rp-sum" id="rpSum"><span>반복 항목: 0개</span><span>월 합계: 0원</span></div>
     <div style="display:flex;gap:6px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
       <label style="font-size:12px;font-weight:600">일괄 추가할 월:</label>
+      <select class="yrsel" onchange="setYr(Number(this.value))" title="연도 선택" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px"></select>
       <select id="rpMo" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px">
         <option value="1">1월 (1/20~2/19)</option><option value="2">2월 (2/20~3/19)</option>
         <option value="3">3월 (3/20~4/19)</option><option value="4">4월 (4/20~5/19)</option>
@@ -259,7 +262,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
   </div>
 
   <div class="page" id="pg-dash">
-    <h2 id="dashTitle">📊 통합 대시보드</h2>
+    <div class="mh"><h2 id="dashTitle">📊 통합 대시보드</h2><select class="yrsel" onchange="setYr(Number(this.value))" title="연도 선택" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px"></select></div>
     <div class="cds">
       <div class="cd inc"><div class="lb">총 수입</div><div class="vl" id="di">-</div></div>
       <div class="cd sav"><div class="lb">총 저축</div><div class="vl" id="ds">-</div></div>
@@ -279,6 +282,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
     <div class="mh">
       <h2>💰 자산관리</h2>
       <div style="display:flex;gap:6px;align-items:center">
+        <select class="yrsel" onchange="setYr(Number(this.value))" title="연도 선택" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px"></select>
         <select id="astMo" onchange="renderAsset()" style="padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-size:12px">
           <option value="1">1월</option><option value="2">2월</option><option value="3">3월</option>
           <option value="4">4월</option><option value="5">5월</option><option value="6">6월</option>
@@ -388,7 +392,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 
 <div class="mo-bg" id="budgetMoBg">
   <div class="mo">
-    <h3>이번 달 사용 가능 금액 설정</h3>
+    <h3 id="budgetMoTitle">사용 가능 금액 설정</h3>
     <label>월 선택</label>
     <select id="budgetMo">
       <option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option>
@@ -458,7 +462,7 @@ initGis();
 
 function doLogout(){
   if(window.google&&google.accounts&&google.accounts.id){google.accounts.id.disableAutoSelect();}
-  auth.signOut();
+  auth.signOut().then(function(){location.reload();});  // 새로 열어야 다음 로그인 때 실시간 연결이 다시 붙음
 }
 
 auth.onAuthStateChanged(function(user){
@@ -491,6 +495,7 @@ auth.onAuthStateChanged(function(user){
     $('curUserEmail').textContent=user.email+(IS_OWNER?' (주인장)':'');
     $('userBox').style.display='flex';
     $('userMenuItem').style.display=IS_OWNER?'flex':'none';
+    if(IS_OWNER)repairAllowed();
     startDataListeners();
   });
 });
@@ -518,8 +523,8 @@ function fmt(n){return(n||0).toLocaleString('ko-KR')+'원';}
 function fmtS(n){n=n||0;if(n>=1e7)return(n/1e7).toFixed(1)+'천만';if(n>=1e4)return Math.round(n/1e4)+'만';return n.toLocaleString();}
 function $(id){return document.getElementById(id);}
 function status(msg,err){var el=$('stat');el.textContent=msg;el.className='stat show'+(err?' err':'');setTimeout(function(){el.classList.remove('show');},2500);}
-function getYear(){
-  var now=new Date();var y=now.getFullYear();var m=now.getMonth()+1;var d=now.getDate();
+function getYear(now){
+  now=now||new Date();var y=now.getFullYear();var m=now.getMonth()+1;var d=now.getDate();
   if(m===1&&d<20)y=y-1;return y;
 }
 var CUR_YEAR=getYear();
@@ -528,6 +533,76 @@ function getCurMonth(){
   return d>=20?m:(m===1?12:m-1);
 }
 var CUR_MONTH=getCurMonth();
+
+/* ═══ 연도 구분 (가계부 1년 = 1/20 ~ 다음해 1/19) ═══ */
+var LEGACY_YEAR=2026;   // 연도 표시 없이 저장된 예전 예산/자산은 모두 2026년 것
+var curYr=CUR_YEAR;     // 지금 보고 있는 연도
+function p2(n){return String(n).padStart(2,'0');}
+/* 내역이 속한 연도. 12월분(12/20~1/19)은 1월 날짜여도 전년도 */
+function yearOf(r){
+  var m=/^(\d{4})\D(\d{1,2})/.exec(r.date||'');
+  if(!m)return LEGACY_YEAR;
+  return Number(m[1])-(Number(r.month)===12&&Number(m[2])===1?1:0);
+}
+function yd(){return DATA.filter(function(r){return r._yr===curYr;});}
+function ya(y){return ASSETS.filter(function(a){return a.year===y;});}
+/* y년 mo월분(20일~다음달 19일)에서 '매달 day일'의 실제 날짜 */
+function periodDate(y,mo,day){
+  if(day<20){mo++;if(mo>12){mo=1;y++;}}
+  return y+'-'+p2(mo)+'-'+p2(Math.min(day,new Date(y,mo,0).getDate()));
+}
+function budgetOf(y,mo){
+  var v=BUDGET_DATA[y+'-'+p2(mo)];
+  if(v==null&&y===LEGACY_YEAR)v=BUDGET_DATA[mo];
+  return Number(v)||0;
+}
+function buildYears(){
+  var seen={};seen[CUR_YEAR]=1;seen[CUR_YEAR+1]=1;seen[curYr]=1;
+  DATA.forEach(function(r){seen[r._yr]=1;});
+  ASSETS.forEach(function(a){seen[a.year]=1;});
+  Object.keys(BUDGET_DATA).forEach(function(k){var m=/^(\d{4})-/.exec(k);if(m)seen[m[1]]=1;});
+  var h=Object.keys(seen).sort().map(function(y){return'<option value="'+y+'">'+y+'년</option>';}).join('');
+  document.querySelectorAll('.yrsel').forEach(function(s){s.innerHTML=h;s.value=curYr;});
+  $('perYear').textContent=curYr+'/1/20 ~ '+(curYr+1)+'/1/19';
+  $('dashTitle').textContent='📊 '+curYr+' 통합 대시보드';
+}
+function setYr(y){
+  curYr=y;curMo=(y===CUR_YEAR)?CUR_MONTH:0;
+  buildYears();buildMtabs();buildNav();render();renderBudget();renderAsset();
+  if($('pg-dash').classList.contains('show'))renderDash();
+}
+
+/* ═══ 예전 '12월 일괄 추가' 오류 바로잡기 ═══
+   예전 코드는 12월분을 1년 뒤 날짜(예: 2026년에 추가 → 2027-12-20)로 저장했음.
+   Firebase 키 앞 8글자가 만든 시각이라, 만든 해보다 1년 뒤 12월이면 그 오류로 판단. */
+function keyTime(k){
+  var C='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz',t=0;
+  if(!/^-[-\w]{19}$/.test(k))return 0;
+  for(var i=0;i<8;i++)t=t*64+C.indexOf(k.charAt(i));
+  return t;
+}
+function wrongDec(){
+  return DATA.filter(function(r){
+    var t=keyTime(r._key);
+    return !r.rp&&r.month===12&&t&&(r.date||'').indexOf((getYear(new Date(t))+1)+'-12-')===0;
+  });
+}
+function fixedDec(r){return periodDate(Number(r.date.slice(0,4))-1,12,Number(r.date.slice(8,10)));}
+function renderFixBar(){
+  var n=wrongDec().length;
+  $('fixBar').style.display=n?'flex':'none';
+  $('fixBar').innerHTML=n?'<span>⚠️ 12월 반복 항목 <b>'+n+'건</b>의 날짜가 1년 뒤로 잘못 저장돼 있어요.</span><button class="btn btn-a" style="white-space:nowrap" onclick="fixDec()">날짜 바로잡기</button>':'';
+}
+async function fixDec(){
+  var rows=wrongDec();if(!rows.length)return;
+  var list=rows.slice(0,15).map(function(r){return'· '+r.desc+': '+r.date+' → '+fixedDec(r);}).join('\n');
+  if(rows.length>15)list+='\n… 외 '+(rows.length-15)+'건';
+  if(!confirm('아래 '+rows.length+'건의 날짜만 바꿀게요. 금액과 내용은 그대로예요.\n\n'+list))return;
+  var updates={};
+  rows.forEach(function(r){updates[r._key+'/date']=fixedDec(r);});
+  try{await refData.update(updates);status('날짜 '+rows.length+'건 바로잡기 완료!');}
+  catch(e){status('바로잡기 실패: '+e.message,1);}
+}
 
 /* ═══ Firebase 연결 상태 ═══ */
 db.ref('.info/connected').on('value',function(snap){
@@ -548,6 +623,7 @@ refData.on('value',function(snapshot){
       item._key=child.key;
       item.amount=Number(item.amount)||0;
       item.month=Number(item.month)||0;
+      item._yr=yearOf(item);
       DATA.push(item);
     });
   }
@@ -556,11 +632,9 @@ refData.on('value',function(snapshot){
     dataLoaded=true;
     curMo=CUR_MONTH;
     $('astMo').value=CUR_MONTH;
-    $('perYear').textContent=CUR_YEAR+'/1/20 ~ '+(CUR_YEAR+1)+'/1/19';
-    $('dashTitle').textContent='📊 '+CUR_YEAR+' 통합 대시보드';
     buildSelects();renderSettings();
   }
-  buildMtabs();buildNav();render();renderBudget();
+  buildYears();renderFixBar();buildMtabs();buildNav();render();renderBudget();
 });
 
 refBudget.on('value',function(snapshot){
@@ -570,6 +644,7 @@ refBudget.on('value',function(snapshot){
       BUDGET_DATA[child.key]=child.val();
     });
   }
+  buildYears();
   if(dataLoaded)renderBudget();
 });
 
@@ -596,14 +671,23 @@ refAssets.on('value',function(snapshot){
       item.amount=Number(item.amount)||0;
       item.month=Number(item.month)||0;
       item.auto=Number(item.auto)||0;
+      item.year=Number(item.year)||LEGACY_YEAR;
       ASSETS.push(item);
     });
   }
-  renderAsset();
+  buildYears();renderAsset();
 });
 }
 
 /* ═══ 사용자 관리 (주인장 전용) ═══ */
+/* 보안 규칙은 명단 값이 정확히 true 인지 검사함. 예전에 {email,addedAt} 형태로 저장된 항목을 true 로 바꿔줌 */
+function repairAllowed(){
+  refAllowed.once('value').then(function(snap){
+    var updates={};
+    snap.forEach(function(c){var v=c.val();if(v&&v.email)updates[c.key]=true;});
+    if(Object.keys(updates).length)return refAllowed.update(updates);
+  }).catch(function(e){console.error('허용 명단 정리 실패',e);});
+}
 function openUserMo(){
   if(!IS_OWNER){status('권한이 없어요',1);return;}
   $('userMoBg').classList.add('show');
@@ -618,8 +702,7 @@ function renderUserList(){
       '<span>'+OWNER_EMAIL+' <span style="color:var(--p);font-size:11px">(주인장 · 항상 허용)</span></span></div>';
     if(snap.exists()){
       snap.forEach(function(child){
-        var info=child.val();
-        var email=(info&&info.email)?info.email:String(child.key).replace(/,/g,'.');
+        var email=String(child.key).replace(/,/g,'.');
         h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-bottom:1px solid var(--bd)">'+
           '<span style="word-break:break-all">'+email+'</span>'+
           '<button class="btn btn-d btn-sm" onclick="removeAllowedUser(\''+child.key+'\',\''+email+'\')">삭제</button></div>';
@@ -634,7 +717,7 @@ function addAllowedUser(){
   var email=String(raw).toLowerCase().trim();
   if(!email||email.indexOf('@')<0){status('올바른 이메일을 입력하세요',1);return;}
   if(email===OWNER_EMAIL){status('이미 주인장 계정이에요',1);return;}
-  refAllowed.child(emailKey(email)).set({email:email,addedAt:Date.now()}).then(function(){
+  refAllowed.child(emailKey(email)).set(true).then(function(){
     $('newUserEmail').value='';status('추가 완료! '+email);renderUserList();
   }).catch(function(){status('추가 실패',1);});
 }
@@ -659,7 +742,7 @@ function goPage(pg,el){
 
 /* ═══ 월 탭 / 필터 ═══ */
 function buildMtabs(){
-  var ms=[];var seen={};DATA.forEach(function(d){if(d.month&&!seen[d.month]){seen[d.month]=1;ms.push(d.month);}});
+  var ms=[];var seen={};yd().forEach(function(d){if(d.month&&!seen[d.month]){seen[d.month]=1;ms.push(d.month);}});
   ms.sort(function(a,b){return a-b;});
   var lb={1:'1월',2:'2월',3:'3월',4:'4월',5:'5월',6:'6월',7:'7월',8:'8월',9:'9월',10:'10월',11:'11월',12:'12월'};
   var h='<button class="mtab '+(curMo===0?'on':'')+'" onclick="setMo(this,0)">전체</button>';
@@ -667,7 +750,7 @@ function buildMtabs(){
   $('mtabs').innerHTML=h;
 }
 function setMo(el,m){document.querySelectorAll('.mtab').forEach(function(t){t.classList.remove('on');});el.classList.add('on');curMo=m;buildNav();render();renderBudget();}
-function gm(){return curMo===0?DATA:DATA.filter(function(d){return d.month==curMo;});}
+function gm(){return curMo===0?yd():yd().filter(function(d){return d.month==curMo;});}
 
 /* ═══ 사이드바 네비 ═══ */
 function buildNav(){
@@ -790,7 +873,7 @@ async function saveMo(){
   if(!d.date||!d.desc||$('mAm').value===''||!d.cat||!d.sub){status('필수 항목을 모두 입력해!',1);return;}
   closeMo();
   var savedMonth=d.month;
-  curMo=savedMonth;
+  curMo=savedMonth;curYr=yearOf(d);
   try{
     if(editRow){await refData.child(editRow).update(d);}
     else{await refData.push(d);}
@@ -859,14 +942,12 @@ function renderRepeat(){
 async function bulkAddRepeat(){
   if(!REPEATS.length){status('등록된 반복 항목이 없어!',1);return;}
   var mo=Number($('rpMo').value);
-  var lb={1:'1월',2:'2월',3:'3월',4:'4월',5:'5월',6:'6월',7:'7월',8:'8월',9:'9월',10:'10월',11:'11월',12:'12월'};
-  if(!confirm(lb[mo]+' 월에 '+REPEATS.length+'개 항목을 일괄 추가할까?'))return;
-  var year=CUR_YEAR;var startMonth=mo;if(mo>=12){startMonth=12;year=CUR_YEAR+1;}
+  var year=curYr;
+  if(!confirm(year+'년 '+mo+'월에 '+REPEATS.length+'개 항목을 일괄 추가할까?'))return;
   var updates={};
   REPEATS.forEach(function(r){
-    var day=r.day||20;var mm=String(startMonth).padStart(2,'0');var dd=String(day).padStart(2,'0');
     var newKey=refData.push().key;
-    updates[newKey]={date:year+'-'+mm+'-'+dd,desc:r.desc,amount:r.amount,cat:r.cat,sub:r.sub,method:r.method||'',tag:r.tag||'',month:mo};
+    updates[newKey]={date:periodDate(year,mo,r.day||20),rp:1,desc:r.desc,amount:r.amount,cat:r.cat,sub:r.sub,method:r.method||'',tag:r.tag||'',month:mo};
   });
   status('일괄 추가 중... ('+REPEATS.length+'건)');
   try{await refData.update(updates);status('일괄 추가 완료!');}
@@ -875,7 +956,7 @@ async function bulkAddRepeat(){
 
 /* ═══ 대시보드 ═══ */
 function renderDash(){
-  var d=DATA;
+  var d=yd();
   var inc=d.filter(function(r){return r.cat==='수입';}).reduce(function(s,r){return s+r.amount;},0);
   var sav=d.filter(function(r){return r.cat==='저축';}).reduce(function(s,r){return s+r.amount;},0);
   var exp=d.filter(function(r){return r.cat!=='수입'&&r.cat!=='저축';}).reduce(function(s,r){return s+r.amount;},0);
@@ -1139,7 +1220,7 @@ async function delImpAll(){
 /* ═══ 자산관리 ═══ */
 function renderAsset(){
   var mo=Number($('astMo').value);
-  var moData=ASSETS.filter(function(a){return a.month===mo;});
+  var moData=ya(curYr).filter(function(a){return a.month===mo;});
   var debt=0,nonCur=0,cur=0;
   moData.forEach(function(a){
     if(a.group==='부채')debt+=a.amount;
@@ -1180,7 +1261,7 @@ function renderNetChart(){
   var months=[1,2,3,4,5,6,7,8,9,10,11,12];
   var labels=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
   var netData=months.map(function(m){
-    var moD=ASSETS.filter(function(a){return a.month===m;});
+    var moD=ya(curYr).filter(function(a){return a.month===m;});
     if(!moD.length)return null;
     var d=0,nc=0,c=0;
     moD.forEach(function(a){
@@ -1197,13 +1278,13 @@ function renderNetChart(){
 
 var astEditRow=null;
 function openAstAdd(){
-  astEditRow=null;$('astMoTitle').textContent='자산 항목 추가';
+  astEditRow=null;$('astMoTitle').textContent=curYr+'년 자산 항목 추가';
   $('astGroup').value='부채';$('astType').value='';$('astName').value='';
   $('astMonth').value=$('astMo').value;$('astAmount').value='';$('astAuto').value='0';
   $('astMoBg').classList.add('show');
 }
 function openAstEdit(key,group,type,name,month,amount,auto){
-  astEditRow=key;$('astMoTitle').textContent='자산 항목 수정';
+  astEditRow=key;$('astMoTitle').textContent=curYr+'년 자산 항목 수정';
   $('astGroup').value=group;$('astType').value=type;$('astName').value=name;
   $('astMonth').value=month;$('astAmount').value=amount;$('astAuto').value=auto;
   $('astMoBg').classList.add('show');
@@ -1211,7 +1292,7 @@ function openAstEdit(key,group,type,name,month,amount,auto){
 function closeAstMo(){$('astMoBg').classList.remove('show');}
 
 async function saveAst(){
-  var d={group:$('astGroup').value,type:$('astType').value.trim(),name:$('astName').value.trim(),month:Number($('astMonth').value),amount:Number($('astAmount').value)||0,auto:Number($('astAuto').value)||0};
+  var d={year:curYr,group:$('astGroup').value,type:$('astType').value.trim(),name:$('astName').value.trim(),month:Number($('astMonth').value),amount:Number($('astAmount').value)||0,auto:Number($('astAuto').value)||0};
   if(!d.type||!d.name||!d.month){status('필수 항목을 입력해!',1);return;}
   closeAstMo();
   try{
@@ -1229,13 +1310,13 @@ async function delAst(key,name){
 
 async function autoFillAssets(){
   var mo=Number($('astMo').value);
-  var prevMo=mo-1;
-  if(prevMo<1){status('1월은 자동채우기 불가!',1);return;}
-  var prevData=ASSETS.filter(function(a){return a.month===prevMo;});
-  var curData=ASSETS.filter(function(a){return a.month===mo;});
-  if(!prevData.length){status((prevMo)+'월 데이터가 없어!',1);return;}
+  var yr=curYr,prevMo=mo-1,prevYr=yr;
+  if(prevMo<1){prevMo=12;prevYr=yr-1;}  // 1월은 작년 12월에서 복사
+  var prevData=ya(prevYr).filter(function(a){return a.month===prevMo;});
+  var curData=ya(yr).filter(function(a){return a.month===mo;});
+  if(!prevData.length){status(prevYr+'년 '+prevMo+'월 데이터가 없어!',1);return;}
   if(curData.length){
-    if(!confirm(mo+'월에 이미 데이터가 있어. 덮어쓸까?'))return;
+    if(!confirm(yr+'년 '+mo+'월에 이미 데이터가 있어. 덮어쓸까?'))return;
     var delUpdates={};
     curData.forEach(function(a){delUpdates[a._key]=null;});
     await refAssets.update(delUpdates);
@@ -1244,7 +1325,7 @@ async function autoFillAssets(){
   prevData.forEach(function(a){
     var amt=a.amount+(a.auto||0);
     var newKey=refAssets.push().key;
-    updates[newKey]={group:a.group,type:a.type,name:a.name,month:mo,amount:amt,auto:a.auto||0};
+    updates[newKey]={year:yr,group:a.group,type:a.type,name:a.name,month:mo,amount:amt,auto:a.auto||0};
   });
   status('자동채우기 중... ('+prevData.length+'건)');
   try{await refAssets.update(updates);status('자동채우기 완료!');}
@@ -1260,9 +1341,13 @@ function renderBudget(){
     var now=new Date();var m=now.getMonth()+1;var d=now.getDate();
     mo=d>=20?m:(m===1?12:m-1);
   }
-  var total=BUDGET_DATA[mo]||BUDGET_DATA[String(mo)]||0;
+  var total=budgetOf(curYr,mo);
   var bar=$('budgetBar');
   bar.style.display='block';
+  if(curMo===0&&curYr!==CUR_YEAR){
+    bar.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;opacity:.7">월을 선택하면 '+curYr+'년 예산을 볼 수 있어요</span><button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff" onclick="openBudgetSet()">설정</button></div>';
+    return;
+  }
   if(!total){
     bar.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;opacity:.7">이번 달 예산을 설정해보세요!</span><button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff" onclick="openBudgetSet()">설정</button></div>';
     return;
@@ -1270,7 +1355,7 @@ function renderBudget(){
   bar.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:13px;font-weight:700" id="budgetTitle">이번 달 사용 가능 금액</span><button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff" onclick="openBudgetSet()">설정</button></div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px"><span>설정: <span id="budgetTotal">0원</span></span><span>수입: <span id="budgetInc">0원</span></span><span>지출: <span id="budgetUsed">0원</span></span></div><div style="background:rgba(255,255,255,.15);border-radius:4px;height:14px;overflow:hidden;margin-bottom:6px"><div id="budgetFill" style="height:100%;border-radius:4px;transition:width .5s"></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700" id="budgetLeft">0원</span><span style="font-size:10px;opacity:.7" id="budgetPct">0% 사용</span></div>';
   var lb={1:'1월',2:'2월',3:'3월',4:'4월',5:'5월',6:'6월',7:'7월',8:'8월',9:'9월',10:'10월',11:'11월',12:'12월'};
   $('budgetTitle').textContent=(lb[mo]||mo)+' 사용 가능 금액';
-  var moData=DATA.filter(function(r){return r.month==mo;});
+  var moData=yd().filter(function(r){return r.month==mo;});
   var inc=moData.filter(function(r){return r.cat==='수입'&&r.sub!=='월급'&&r.sub!=='상여금';}).reduce(function(s,r){return s+r.amount;},0);
   var used=moData.filter(function(r){return BUDGET_CATS.indexOf(r.cat)<0;}).reduce(function(s,r){return s+r.amount;},0);
   var avail=total+inc;
@@ -1297,7 +1382,8 @@ function openBudgetSet(){
     mo=d>=20?m:(m===1?12:m-1);
   }
   $('budgetMo').value=mo;
-  $('budgetAmt').value=BUDGET_DATA[mo]||BUDGET_DATA[String(mo)]||'';
+  $('budgetAmt').value=budgetOf(curYr,mo)||'';
+  $('budgetMoTitle').textContent=curYr+'년 사용 가능 금액 설정';
   $('budgetMoBg').classList.add('show');
 }
 function closeBudgetMo(){$('budgetMoBg').classList.remove('show');}
@@ -1307,7 +1393,7 @@ async function saveBudget(){
   var amt=Number($('budgetAmt').value)||0;
   closeBudgetMo();
   try{
-    await refBudget.child(String(mo)).set(amt);
+    await refBudget.child(curYr+'-'+p2(mo)).set(amt);
     status('예산 저장 완료!');
   }catch(e){status('예산 저장 실패',1);}
 }
