@@ -172,6 +172,7 @@ td.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
   <div class="ni-page" onclick="goPage('asset',this)">💰 자산관리</div>
   <div class="ni-page" onclick="goPage('settings',this)">⚙️ 카테고리 설정</div>
   <div class="ni-page" id="userMenuItem" style="display:none" onclick="openUserMo()">👥 사용자 관리</div>
+  <div class="ni-page" onclick="downloadBackup()">💾 백업 받기</div>
   <div class="ns">대분류 필터</div>
   <div class="ni on" onclick="fc(this,'all')"><span>전체</span></div>
   <div id="nav-cats"></div>
@@ -1269,6 +1270,47 @@ async function delImpAll(){
   rows.forEach(function(r){updates[r._key]=null;});
   try{await refData.update(updates);status('삭제 완료! ('+rows.length+'건)');}
   catch(e){status('삭제 실패',1);}
+}
+
+/* ═══ 백업 받기 (엑셀) ═══
+   되살릴 때 쓸 수 있게 DB의 모든 값과 고유번호(키)를 빠짐없이 담음 */
+function backupSheet(snap,cols,sorter,extra){
+  var rows=[],known={};
+  cols.forEach(function(c){known[c[0]]=1;});
+  snap.forEach(function(c){var v=c.val();rows.push({k:c.key,v:v});Object.keys(v).forEach(function(f){if(!known[f]){known[f]=1;cols.push([f,f]);}});});
+  rows.sort(function(a,b){return sorter(a.v,b.v);});
+  var head=extra.map(function(e){return e[0];}).concat(cols.map(function(c){return c[1];}),['고유번호']);
+  return [head].concat(rows.map(function(r){
+    return extra.map(function(e){return e[1](r.v);}).concat(cols.map(function(c){return r.v[c[0]]==null?null:r.v[c[0]];}),[r.k]);
+  }));
+}
+async function downloadBackup(){
+  closeMob();status('백업 파일 만드는 중...');
+  try{
+    var late=new Promise(function(_,no){setTimeout(function(){no(new Error('인터넷 연결을 확인해줘'));},20000);});
+    var snap=await Promise.race([db.ref('household').once('value'),late]);
+    var D=snap.child('data'),R=snap.child('repeats'),A=snap.child('assets'),B=snap.child('budget');
+    var base=[['desc','내용'],['amount','금액'],['cat','대분류'],['sub','소분류'],['method','결제수단'],['tag','태그']];
+    var bud=[['연도','월','금액','비고','고유번호']];
+    B.forEach(function(c){
+      var m=/^(\d{4})-(\d{2})$/.exec(c.key),y=m?Number(m[1]):LEGACY_YEAR,mo=Number(m?m[2]:c.key);
+      bud.push([y,mo,c.val(),!m&&B.hasChild(y+'-'+p2(mo))?'바뀌기 전 금액':'',c.key]);
+    });
+    var cfg=[['종류','대분류','이름']];
+    Object.keys(CATS).forEach(function(c){if(!CATS[c].length)cfg.push(['분류',c,'']);CATS[c].forEach(function(x){cfg.push(['분류',c,x]);});});
+    METHODS.forEach(function(m){cfg.push(['결제수단','',m]);});
+    TAGS.filter(Boolean).forEach(function(t){cfg.push(['태그','',t]);});
+    var wb=XLSX.utils.book_new();
+    function add(name,rows,w){var ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(function(x){return{wch:x};});XLSX.utils.book_append_sheet(wb,ws,name);}
+    add('내역',backupSheet(D,[['month','월'],['date','날짜']].concat(base),function(a,b){return String(a.date||'').localeCompare(String(b.date||''));},[['연도',yearOf]]),[6,5,12,28,12,10,14,14,8]);
+    add('반복 항목',backupSheet(R,base.concat([['day','매달 날짜']]),function(a,b){return(a.day||20)-(b.day||20);},[]),[28,12,10,14,14,8,10]);
+    add('자산',backupSheet(A,[['month','월'],['group','구분'],['type','종류'],['name','항목명'],['amount','금액'],['auto','매달 자동증가']],
+      function(a,b){return((a.year||LEGACY_YEAR)*100+a.month)-((b.year||LEGACY_YEAR)*100+b.month);},[['연도',function(v){return v.year||LEGACY_YEAR;}]]),[6,5,12,14,22,14,14]);
+    add('예산',bud,[6,5,12,16,10]);
+    add('카테고리 설정(이 기기)',cfg,[10,12,16]);
+    XLSX.writeFile(wb,'가계부백업_'+todayStr()+'.xlsx');
+    status('백업 완료! 내역 '+D.numChildren()+'건');
+  }catch(e){status('백업 실패: '+e.message,1);}
 }
 
 /* ═══ 자산관리 ═══ */
