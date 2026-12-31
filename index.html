@@ -515,7 +515,7 @@ function CAT_TYPE(c){if(c==='수입')return'inc';if(c==='저축')return'sav';if(
 
 /* ═══ 상태 변수 ═══ */
 var DATA=[],REPEATS=[],ASSETS=[],BUDGET_DATA={};
-var curCat='all',curMo=0,editRow=null,rpEditRow=null,astEditRow=null,charts={};
+var curCat='all',curMo=0,editRow=null,editOrig=null,rpEditRow=null,astEditRow=null,charts={};
 var dataLoaded=false;
 
 /* ═══ 유틸리티 ═══ */
@@ -854,7 +854,7 @@ function openAdd(){
   $('moBg').classList.add('show');
 }
 function openEdit(key,date,desc,amount,cat,sub,method,tag,month){
-  editRow=key;$('moTitle').textContent='내역 수정';
+  editRow=key;editOrig={date:date,month:month};$('moTitle').textContent='내역 수정';
   $('mDt').value=date;$('mDs').value=desc;$('mAm').value=amount;
   $('mCat').value=cat;updSub();$('mSub').value=sub;
   $('mMet').value=method;$('mTg').value=tag;
@@ -871,6 +871,8 @@ function calcMonth(dateStr){
 async function saveMo(){
   var d={date:$('mDt').value,desc:$('mDs').value,amount:Number($('mAm').value),cat:$('mCat').value,sub:$('mSub').value,method:$('mMet').value,tag:$('mTg').value,month:calcMonth($('mDt').value)};
   if(!d.date||!d.desc||$('mAm').value===''||!d.cat||!d.sub){status('필수 항목을 모두 입력해!',1);return;}
+  // 날짜를 안 바꿨으면 원래 있던 달 유지 (예전 일괄 추가 항목은 3월분이 3/5로 저장돼 있어 다시 계산하면 2월로 옮겨짐)
+  if(editRow&&editOrig.month&&editOrig.date===d.date)d.month=editOrig.month;
   closeMo();
   var savedMonth=d.month;
   curMo=savedMonth;curYr=yearOf(d);
